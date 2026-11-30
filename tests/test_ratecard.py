@@ -147,12 +147,30 @@ def test_the_card_counts_each_stratum_and_names_no_file(tmp_path):
         assert leak not in text
 
 
-def test_shared_folders_are_split_by_vendor_and_x86_folded():
-    assert rate_card._product(r"C:\Program Files (x86)\Acme\a.dll") == r"c:\program files\acme"
-    assert rate_card._product(r"C:\Program Files\Common Files\Apple\b.dll") == \
-        r"c:\program files\common files\apple"
-    assert rate_card._product(r"C:\Program Files\WindowsApps\Pkg_1.0\c.dll") == \
-        r"c:\program files\windowsapps\pkg_1.0"
+@pytest.mark.parametrize("path, product", [
+    (r"C:\Program Files (x86)\Acme\a.dll", r"c:\program files\acme"),
+    (r"C:\Program Files\Acme\packages\x.dll", r"c:\program files\acme"),    # a folder named like a container
+    (r"C:\Program Files\Common Files\Apple\b.dll", r"c:\program files\common files\apple"),
+    (r"C:\Program Files\WindowsApps\Pkg_1.0\c.dll", r"c:\program files\windowsapps\pkg_1.0"),
+    (r"C:\Users\u\AppData\Local\Programs\Julia\bin\j.exe", r"c:\users\u\appdata\local\programs\julia"),
+    (r"C:\Users\u\AppData\Local\Microsoft\WinGet\Packages\BurntSushi.ripgrep_x\rg.exe",
+     r"c:\users\u\appdata\local\microsoft\winget\packages\burntsushi.ripgrep_x"),
+    (r"C:\Windows\System32\kernel32.dll", r"c:\windows\system32"),
+    (r"C:\msys64\usr\bin\ls.exe", r"c:\msys64\usr"),
+    (r"C:\Program Files\tool.exe", r"c:\program files"),                     # no product folder at all
+])
+def test_a_file_belongs_to_the_product_folder_that_names_it(path, product):
+    from benign_sweep import product_folder
+    assert product_folder(path) == product
+
+
+def test_no_product_makes_up_more_than_its_cap():
+    from benign_sweep import cap_per_product
+    paths = [rf"C:\msys64\usr\bin\t{i}.exe" for i in range(500)] + \
+            [rf"C:\Program Files\Acme\a{i}.dll" for i in range(3)]
+    kept = cap_per_product(paths, 40, seed=1)
+    assert len(kept) == 43 and sum(p.startswith(r"C:\Program Files") for p in kept) == 3
+    assert kept == cap_per_product(paths, 40, seed=1)            # the same files on every run
 
 
 def test_a_card_describes_one_engine(tmp_path):

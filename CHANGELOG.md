@@ -7,6 +7,12 @@ All notable changes to **gokdogan** are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `scripts/sandbox/` sweeps a second benign population in Windows Sandbox:
+  about 140 programs from as many vendors, many of them unsigned
+  open-source tools (`benchmarks/benign-sandbox/packages.txt`), installed
+  with winget and swept there; only the results reach the host.
+  `benign_sweep.py --per-product N` caps the files of any one product
+  folder, and the rate card groups benign hits by the same folders.
 - The rate card: next to every score line, how often that rule fired on
   labelled malware and on benign software (k/n with a 95% interval), for
   files scored by the same rules (unsigned, validly signed, signed but not

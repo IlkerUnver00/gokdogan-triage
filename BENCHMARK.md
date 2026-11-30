@@ -24,7 +24,35 @@ python scripts/benign_sweep.py --limit 3000 --seed 2 \
 Every file is assumed benign because it is installed software. Results go
 to `sweep_results/` (git-ignored: the paths describe your machine). Compare
 engines only on the same file list (`--paths-from`): a seed picks a
-different sample as soon as one file on disk changes.
+different sample as soon as one file on disk changes. `--per-product N`
+keeps at most N files of each product folder (`C:\Program Files\<vendor>`,
+a per-user program, a winget package), so one large toolchain cannot make
+up the population.
+
+### A second benign population
+
+One machine's software is one population: on the first one, nearly all
+unsigned programs came from three products. `scripts/sandbox/` sweeps
+another in Windows Sandbox, from the programs listed in
+[`benchmarks/benign-sandbox/packages.txt`](benchmarks/benign-sandbox/packages.txt)
+(about 140 from as many vendors, many of them unsigned open-source tools):
+
+```powershell
+.\scripts\sandbox\run_benign_sandbox.ps1 -Out C:\Users\<you>\gkd-sandbox\trial -First 5   # a trial
+.\scripts\sandbox\run_benign_sandbox.ps1 -Out C:\Users\<you>\gkd-sandbox\run1
+```
+
+The sandbox installs winget, Python, this checkout of gokdogan and the
+listed programs, then runs `benign_sweep.py --per-product 40` over them.
+The checkout is mapped read-only and only the `-Out` folder is writable, so
+nothing but the results (`sweep\`, the install log `installs.csv`, the
+installed versions `installed.json`, `settings.json` with the commit)
+reaches the host; closing the sandbox discards the rest. Running it accepts
+the listed packages' license agreements through winget, so read the list
+first. It needs Windows Sandbox (Settings > System > Optional features >
+More Windows features), and takes an hour or more. Copy `-Out` into
+`sweep_results/` and give its `sweep` folder to `rate_card.py --benign`
+with the other benign runs: files with the same bytes count once.
 
 ## Detection
 
