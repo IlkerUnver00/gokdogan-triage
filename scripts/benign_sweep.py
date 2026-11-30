@@ -104,6 +104,42 @@ def _code_hash(package_dir: Path) -> str:
     return digest.hexdigest()
 
 
+# Folders that hold one product per subfolder: Program Files (and x86, folded
+# into it), the per-user Programs folder, winget's portable packages, and the
+# shared folders inside Program Files that hold many vendors' products.
+_CONTAINERS = {"program files", "program files (x86)", "programs", "packages", "common files", "windowsapps"}
+
+
+def product_folder(path: str) -> str:
+    """The folder that names a file's product, lower case: C:\\Program Files\\<vendor>,
+    ...\\AppData\\Local\\Programs\\<app>, ...\\WinGet\\Packages\\<package>; else the
+    first two folders (C:\\Windows\\System32, C:\\msys64\\usr). The benign
+    analogue of a malware family, for sampling and for the rate card."""
+    parts = path.replace("/", "\\").lower().split("\\")
+    parts = ["program files" if p == "program files (x86)" else p for p in parts]
+    folders = parts[:-1]
+    at = next((i for i, p in enumerate(folders) if p in _CONTAINERS), None)
+    if at is None:
+        return "\\".join(folders[:3])
+    while at + 1 < len(folders) and folders[at + 1] in _CONTAINERS:
+        at += 1
+    return "\\".join(folders[:at + 2])
+
+
+def cap_per_product(paths: list[str], cap: int, seed: int) -> list[str]:
+    """At most cap files of each product folder, drawn by seed: one large
+    product (a toolchain of thousands of files) cannot make up the population."""
+    groups: dict[str, list[str]] = defaultdict(list)
+    for p in paths:
+        groups[product_folder(p)].append(p)
+    rng = random.Random(seed)
+    kept: list[str] = []
+    for key in sorted(groups):
+        files = sorted(groups[key])
+        kept += files if len(files) <= cap else rng.sample(files, cap)
+    return kept
+
+
 def collect(roots: list[str], max_bytes: int) -> tuple[list[str], dict[str, int]]:
     """PE files under roots (by extension and MZ header), plus skip counts."""
     found: list[str] = []
@@ -636,6 +672,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default="sweep_results", help="output folder (git-ignored)")
     ap.add_argument("--limit", type=int, default=0, help="random sample of N files (0 = all)")
     ap.add_argument("--seed", type=int, default=1, help="sampling seed")
+    ap.add_argument("--per-product", type=int, default=0, metavar="N",
+                    help="at most N files of each product folder, before --limit (0 = no cap)")
     ap.add_argument("--max-mb", type=float, default=12.0, help="skip files larger than this")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument("--no-yara", action="store_true", help="skip the YARA stage")
@@ -654,6 +692,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.jobs < 1 or args.timeout <= 0 or args.max_mb <= 0:
         ap.error("--jobs, --timeout and --max-mb must be positive")
+    if args.per_product < 0:
+        ap.error("--per-product must be 0 (no cap) or more")
     if args.engine:
         # Workers are spawned with the parent's sys.path, so this reaches them too.
         sys.path.insert(0, os.path.abspath(args.engine))
@@ -706,6 +746,10 @@ def main(argv: list[str] | None = None) -> int:
             before = len(paths)
             paths = [p for p in paths if p.lower() not in seen_paths]
             skipped["in an excluded earlier run"] = before - len(paths)
+        if args.per_product:
+            before = len(paths)
+            paths = cap_per_product(paths, args.per_product, args.seed)
+            skipped["over --per-product"] = before - len(paths)
         if args.limit and args.limit < len(paths):
             skipped["not in the random sample"] = len(paths) - args.limit
             paths = random.Random(args.seed).sample(paths, args.limit)

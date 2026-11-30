@@ -39,7 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from benign_sweep import HIGH_RISK, SUSPICIOUS  # noqa: E402
+from benign_sweep import HIGH_RISK, SUSPICIOUS, product_folder  # noqa: E402
 from recall_sweep import load_manifest, pairing_notes, rate, samples  # noqa: E402
 
 from gokdogan.ratecard import SCHEMA, SIDES, STRATA, is_verification_signal, stratum  # noqa: E402
@@ -72,22 +72,6 @@ def _is_program(row: dict) -> bool:
     return not row.get("is_dll") and (row.get("features") or {}).get("subsystem") in ("GUI", "console")
 
 
-# Folders that hold many vendors' products: the product is one level down.
-_SHARED = ("common files", "windowsapps")
-
-
-def _product(path: str) -> str:
-    """The folder that names a benign file's product: C:\\Program Files\\<vendor>,
-    with Program Files (x86) folded in and shared folders split by vendor."""
-    parts = path.replace("/", "\\").lower().split("\\")
-    if len(parts) > 1 and parts[1] == "program files (x86)":
-        parts[1] = "program files"
-    depth = 3
-    while depth < len(parts) and parts[depth - 1] in _SHARED:
-        depth += 1
-    return "\\".join(parts[:depth])
-
-
 def unique_benign(rows: list[dict]) -> list[dict]:
     """benign_sweep.summarize's unit: excluded and failed rows out, one file
     per content, the first by path."""
@@ -115,7 +99,7 @@ def observations(malware: list[dict], benign: list[dict]) -> list[dict]:
     for r in benign:
         signals = set(r["signals"])
         credited = r.get("signature") == "valid" and PADDED not in signals
-        base = dict(side="benign", program=_is_program(r), group=_product(r.get("path", "")))
+        base = dict(side="benign", program=_is_program(r), group=product_folder(r.get("path", "")))
         name = stratum(bool(r.get("signed")), r.get("signature"), credited)
         obs.append(dict(base, stratum=name, signals=signals, score=r["score"]))
         if name == "signed-vouched":
