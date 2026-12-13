@@ -29,12 +29,14 @@ import json
 import multiprocessing
 import multiprocessing.connection
 import os
+import platform
 import random
 import re
 import sys
 import threading
 import time
 from collections import Counter, defaultdict, deque
+from importlib import metadata
 from pathlib import Path
 
 DEFAULT_ROOTS = [
@@ -90,6 +92,19 @@ def normalize(reason: str) -> str:
     return _DIGITS.sub("N", reason)
 
 
+def environment() -> dict:
+    """Python and the parsers' versions: they decide what the engine sees, and
+    the code hash does not cover them. Two runs to be compared, or one card's
+    two sides, should agree here."""
+    versions = {}
+    for name in ("pefile", "dnfile", "ppdeep", "yara-python"):
+        try:
+            versions[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            versions[name] = None
+    return {"python": platform.python_version(), **versions}
+
+
 def _code_hash(package_dir: Path) -> str:
     """SHA-256 over the engine's source and rule files, in a stable order.
 
@@ -123,6 +138,8 @@ def product_folder(path: str) -> str:
         return "\\".join(folders[:3])
     while at + 1 < len(folders) and folders[at + 1] in _CONTAINERS:
         at += 1
+    if folders[at + 1:at + 3] == ["winget", "packages"]:   # portable packages installed for all users
+        at += 2
     return "\\".join(folders[:at + 2])
 
 
@@ -699,6 +716,8 @@ def main(argv: list[str] | None = None) -> int:
         sys.path.insert(0, os.path.abspath(args.engine))
 
     out = Path(args.out)
+    if not args.report and (out / "results.jsonl").exists():
+        ap.error(f"{out} already holds a run (results.jsonl): choose another --out")
     out.mkdir(parents=True, exist_ok=True)
     skipped: dict[str, int] | None = None
     if args.report:
@@ -720,7 +739,8 @@ def main(argv: list[str] | None = None) -> int:
         # The version string does not change between commits, so the code
         # itself is hashed; the arguments say how the sample was drawn.
         engine = {"version": gokdogan.__version__, "path": os.path.dirname(gokdogan.__file__),
-                  "code_sha256": _code_hash(Path(gokdogan.__file__).parent), "args": vars(args)}
+                  "code_sha256": _code_hash(Path(gokdogan.__file__).parent),
+                  "environment": environment(), "args": vars(args)}
         if args.engine and not os.path.abspath(engine["path"]).lower().startswith(
                 os.path.abspath(args.engine).lower()):
             ap.error(f"--engine {args.engine} requested but gokdogan came from {engine['path']}")

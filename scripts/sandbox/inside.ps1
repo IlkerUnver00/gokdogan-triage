@@ -1,6 +1,6 @@
 # Runs inside Windows Sandbox at logon (see run_benign_sandbox.ps1): installs
 # winget, Python, gokdogan and the listed programs, then sweeps the programs.
-# C:\gkd-src is the checkout (read-only), C:\gkd-out the results folder.
+# C:\gkd-src holds the committed files (read-only), C:\gkd-out the results.
 $ErrorActionPreference = "Continue"
 $ProgressPreference = "SilentlyContinue"
 $out = "C:\gkd-out"

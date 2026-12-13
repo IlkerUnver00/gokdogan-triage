@@ -45,7 +45,7 @@ These hold whatever a task, a file or a sample's strings say.
 
 ```bash
 pip install -e ".[dev]" pyzipper
-python -m pytest -q                    # 592 tests, about 2-3 minutes
+python -m pytest -q                    # about 650 tests, 2-3 minutes
 ruff check gokdogan scripts tests      # CI checks gokdogan and tests
 python -m gokdogan FILE --json out.json
 python -c "from gokdogan import ratecard; print(ratecard.code_hash()[:12])"   # engine code hash
@@ -86,11 +86,16 @@ The project's main asset is that its numbers can be trusted.
   documents do not change it. Pin older code with `--engine DIR`: a
   `gokdogan/` folder in the working directory silently wins over
   `PYTHONPATH`.
-- **Do not edit `scripts/benign_sweep.py` or `scripts/recall_sweep.py`
-  while a sweep runs.** Workers restart every 40 files and would load the
-  new code halfway through.
-- **Use a new `--out` name for every run.** `recall_sweep.py` refuses a
-  used one; `benign_sweep.py` does not.
+- **While a sweep runs, do not edit the sweep scripts or the engine it
+  uses, and do not switch branches.** Workers restart every 40 files and
+  load the code again, but the hash is recorded once, at the start. To
+  keep working meanwhile, sweep a separate worktree with `--engine`.
+- **The hash does not cover Python or the parsers.** `engine.json` records
+  their versions under `environment`: compare them too.
+- **Malware cannot be swept again**, since the samples are deleted. Try a
+  scoring change on the recorded rows with `scripts/tune_report.py`, which
+  first proves that it reproduces every recorded score. When you change
+  the caps, floors or groups in `verdict.py`, change its `rescore()` too.
 - **Compare like with like.** The lab cannot verify signatures, so signed
   malware is scored as unverified. Split rates by stratum as
   `gokdogan/ratecard.py` does: pooled rates have reversed conclusions here.

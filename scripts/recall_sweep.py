@@ -42,6 +42,7 @@ from benign_sweep import (  # noqa: E402
     SUSPICIOUS,
     _code_hash,
     _signals,
+    environment,
     exit_past_stuck_workers,
     normalize,
     report_fields,
@@ -818,6 +819,7 @@ def main(argv: list[str] | None = None) -> int:
             ap.error(f"gokdogan {gokdogan.__version__} has no triage_bytes(); use 0.6.0 or later")
         engine = {"version": gokdogan.__version__, "path": os.path.dirname(gokdogan.__file__),
                   "code_sha256": _code_hash(Path(gokdogan.__file__).parent),
+                  "environment": environment(),
                   "args": dict(vars(args), holdout_fraction=fraction)}
         if args.engine and not os.path.abspath(engine["path"]).lower().startswith(
                 os.path.abspath(args.engine).lower()):

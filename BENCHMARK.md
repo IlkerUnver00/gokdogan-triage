@@ -44,8 +44,8 @@ another in Windows Sandbox, from the programs listed in
 
 The sandbox installs winget, Python, this checkout of gokdogan and the
 listed programs, then runs `benign_sweep.py --per-product 40` over them.
-The checkout is mapped read-only and only the `-Out` folder is writable, so
-nothing but the results (`sweep\`, the install log `installs.csv`, the
+It sees the files of the current commit only, and only the `-Out` folder is
+writable, so nothing but the results (`sweep\`, the install log `installs.csv`, the
 installed versions `installed.json`, `settings.json` with the commit)
 reaches the host; closing the sandbox discards the rest. Running it accepts
 the listed packages' license agreements through winget, so read the list
@@ -284,6 +284,22 @@ system disk and is reset by every revert:
   samples top out at `SUSPICIOUS` by design, and .NET samples are read from
   metadata only (see README, "What gokdogan does not do"), so expect those
   strata to differ.
+
+### Trying a scoring change
+
+The samples are gone after a run, so a change is first tried on the recorded
+rows, tuning part only:
+
+```bash
+python scripts/tune_report.py --malware sweep_results/recall_r1b \
+    --manifest benchmarks/malwarebazaar-r1/manifest.csv --benign sweep_results/tune_N \
+    --set anomaly.section-zero-raw-data=0 --set anomaly.no-import-table@signed=0
+```
+
+It changes the points of the named signals (signals.py), applies the
+scorer's caps, floors and zero clamp again, and prints the flagged share of
+both sides before and after. It starts by recomputing every row unchanged
+and stops unless each gives its recorded score.
 
 ### Reporting a number
 

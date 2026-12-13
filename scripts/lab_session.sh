@@ -333,6 +333,7 @@ for out in "${outs[@]}"; do
 done
 echo
 echo "   VM address: $(hostname -I 2>/dev/null | awk '{print $1}')"
-echo "   Give Claude this address. When it says the files are copied, press Ctrl+C here"
-echo "   and apply the VM's clean checkpoint."
+echo "   Copy the results out on the host (ROADMAP.md has the commands), then press Ctrl+C here."
+echo "   After the last run of this sitting, apply the VM's clean checkpoint: it deletes"
+echo "   whatever was not copied out."
 run python -m http.server 8000 --directory "$results"

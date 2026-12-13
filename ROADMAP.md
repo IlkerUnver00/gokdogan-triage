@@ -65,6 +65,10 @@ Check that `engine.json` gives the code hash of the benign runs `tune_N` and
 `holdout_N` (`20b2078dd01a`). If `gokdogan/` changed in between, run both
 benign sweeps again with the commit the lab used.
 
+Rows cover every file of the batches. Only the 445 in the manifest count,
+and `results.jsonl` does not say which part a sample belongs to:
+`recall_sweep.samples(rows, load_manifest(...), 0.3)` adds both.
+
 ### 2. Second benign population, trial
 
 Why: nearly all unsigned benign programs on the first machine come from
@@ -78,24 +82,38 @@ Windows features) and restart. Then, from the repository:
 ```
 
 It accepts the listed packages' licenses through winget, so the maintainer
-runs it. The scripts have been parsed but **never run inside a sandbox**:
-expect to fix something. Good signs are a `DONE` file, `installs.csv` with
-exit codes of 0, and rows in `sweep\results.jsonl`. The full run waits for
-step 4.
+runs it. The sandbox gets the files of the current commit and nothing else
+from the checkout. The host side is tested (`-PrepareOnly`), but the part
+inside has **never run**: expect to fix something. Good signs are a `DONE`
+file, `installs.csv` with exit codes of 0, and rows in
+`sweep\results.jsonl`. Check in those rows that each command-line tool
+sits in a folder of its own (`benign_sweep.product_folder`). The full run
+waits for step 4.
 
 ### 3. Scoring fixes
 
-Decide from the tuning part only: `split == "tune"` of r1b against
-`tune_N`. Measure each change on both, and keep the detection guard tests
-passing. The findings to act on are listed below.
+Decide from the tuning part only: r1b's tuning samples against `tune_N`.
+Try an idea on the recorded rows first:
+
+```powershell
+python scripts/tune_report.py --malware sweep_results/recall_r1b --manifest benchmarks/malwarebazaar-r1/manifest.csv --benign sweep_results/tune_N --set anomaly.section-zero-raw-data=0 --set anomaly.no-import-table@signed=0
+```
+
+Then implement it, keep the detection guard tests passing, and confirm the
+benign side with a real sweep of `tune_N`'s file list. Two things belong in
+this step because they touch `gokdogan/`: the findings below, and the
+`--baseline` bug under "Open bugs". Merge them **after** r1b has run, so
+that r1b's engine still matches `tune_N` and `holdout_N`.
 
 ### 4. Freeze
 
 1. Set 0.8.0 in `pyproject.toml`, `gokdogan/__init__.py` and
    `packaging/gokdogan.iss`, and date the CHANGELOG section. The version is
-   part of the engine hash, so this comes **before** the sweeps. Merge it.
-   From here on, no `.py` or `.yar` file under `gokdogan/` may change until
-   the release.
+   part of the engine hash, so this comes **before** the sweeps. Build the
+   exe from that branch (`gh workflow run release.yml --ref BRANCH`) while a
+   failure can still be fixed, then merge. From here on, no `.py` or `.yar`
+   file under `gokdogan/` may change until the release: any change voids
+   the sweeps and the card.
 2. Before any r3 data exists, commit the script and the pass rule that will
    compare the card with r3 (step 6). Deciding afterwards would prove
    nothing.
@@ -106,8 +124,12 @@ passing. The findings to act on are listed below.
    python scripts/benign_sweep.py --engine . --paths-from sweep_results/holdout_D/results.jsonl --exclude-results sweep_results/baseline/results.jsonl --out sweep_results/holdout_080
    ```
 
-4. The full sandbox run, without `-First`, from a clean checkout of the
-   frozen commit. Copy its output folder into `sweep_results/sandbox_080`.
+4. The full sandbox run, without `-First`, with the frozen commit checked
+   out. Copy its output folder into `sweep_results/sandbox_080`.
+5. Compare `environment` in the `engine.json` of the three runs, and the
+   lab's. The sandbox installs the newest parsers while the VM keeps those
+   of its checkpoint: if `pefile`, `dnfile` or `yara-python` differ, bring
+   them to one version before the runs count.
 
 ### 5. Final lab session
 
@@ -120,7 +142,9 @@ Two runs in one sitting, both with the frozen engine (`git pull` first):
   malware. It needs the abuse.ch key in `~/.mb_key` in the VM. A day's
   batch appears the next day, and that day must also be in the CSV export.
 
-Copy out `r1c`, `r3` and `r3-v0.7.0` as in step 1.
+Copy out `r1c`, `r3` and `r3-v0.7.0` as in step 1. Between the two runs,
+copy r1c out and press Ctrl+C, but **do not apply the VM's checkpoint
+yet**: it would delete what was not copied and undo the `git pull`.
 
 ### 6. Card, test, release
 
@@ -135,10 +159,12 @@ python scripts/rate_card.py --malware sweep_results/recall_r1c --manifest benchm
 - r3 is out of sample as a whole. Quote its full rate, not a held-out part.
 - Publish the result either way, in README and BENCHMARK.md. Commit the r3
   manifest (malware hashes only) under `benchmarks/`, as for r1.
-- Release: merge, push an annotated tag `v0.8.0` (`release.yml` builds the
-  exe and installer and checks that the exe loads the card), then, **after
-  the maintainer approves**, `gh workflow run publish.yml --ref main` for
-  PyPI. Check the PyPI package in a clean environment.
+- Run `release.yml` by hand on the branch that adds the card: its smoke test
+  checks that the exe loads the card and matches it.
+- Release: merge, push an annotated tag `v0.8.0` (`release.yml` then builds
+  the exe and installer and creates the GitHub release), then, **after the
+  maintainer approves**, `gh workflow run publish.yml --ref main` for PyPI.
+  Check the PyPI package in a clean environment.
 
 ## Findings for step 3
 
@@ -167,9 +193,10 @@ with a zero timestamp). Check the families behind a rule before raising it.
 
 Questions r1b should answer:
 
-- **Go.** A structural proxy marked 46 of the 445 samples as Go-like, and
-  0.7.0 missed 35 of them, over a quarter of all misses. r1b rows say
-  which really are Go (`go`, `features.go`). Plan: rules on what the
+- **Go.** A rough estimate from section layout, over the whole corpus, took
+  46 of the 445 samples for Go programs, 35 of them missed by 0.7.0: over a
+  quarter of all misses. r1b rows replace the estimate with labels (`go`,
+  `features.go`): count again in the tuning part. Plan: rules on what the
   author's code links, and no points for what the Go runtime itself causes,
   only where `go.confirmed` is true. Benign side so far: 38 Go programs on
   one machine, 3 of them flagged (7.9%); the sandbox run adds more.
@@ -177,8 +204,18 @@ Questions r1b should answer:
   would drop below 30 without it (`8ed757f4...`, `557d08df...`). See which
   strings matched (`yara_strings`) before touching the rule.
 - **`bcdedit`.** Sample `49902b86...` scored on `anti-recovery` and four
-  command strings before the rule was narrowed. Check that it is still
-  flagged (`features.commands`).
+  command strings before the rule was narrowed. See whether it is still
+  flagged (`features.commands`). It is a held-out sample: look, but do not
+  adjust the rule for it.
+
+Decisions for the maintainer before this step starts, with a suggestion:
+
+- How many benign files may a change cost? Suggested: none overall.
+  `tune_N` flags 53 of 2,806 files (1.9%) today; stay at or below that.
+- How often may `holdout_N` be read? Suggested: once, after all changes are
+  chosen. It has been read in earlier rounds, so it is a check, not proof.
+- Is the Microsoft exemption under "Open bugs and questions" part of 0.8.0?
+  Suggested: no.
 
 ## Open bugs and questions
 
@@ -188,7 +225,7 @@ Questions r1b should answer:
   skips that table, and `BaselineDiff` ignores the padding the engine does
   report (`overlay.cert_padding`). `identical` should be false when the
   padding or the signer differs, and `cli.py` should verify the reference's
-  signature. The fix touches `gokdogan/`, so make it before the freeze.
+  signature. Part of step 3.
 - **Microsoft platform code and the severity-3 floor.** A validly signed
   file with a severity-3 capability is held at `SUSPICIOUS`. That flags some
   Windows components and .NET framework DLLs. Exempting them is the
@@ -217,7 +254,8 @@ Ideas that were weighed and left for later:
 ## What is not in this repository
 
 - **`sweep_results/`** (git-ignored, about 83 MB) is on the maintainer's
-  Windows machine only, because its rows list that machine's software.
+  Windows machine only, in the checkout, because its rows list that
+  machine's software.
   Needed from now on: `baseline` and `holdout_D` (the file lists of every
   benign sweep since), `tune_N` and `holdout_N` (today's engine), and
   `recall_r2` with `tune_K` (the table above). `recall_r1` and `go_benign`
