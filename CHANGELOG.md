@@ -7,6 +7,14 @@ All notable changes to **gokdogan** are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `AGENTS.md` (working rules for coding agents and contributors) and
+  `ROADMAP.md` (where the project stands and the steps to 0.8.0).
+- `scripts/tune_report.py` tries a change of points on recorded sweep rows,
+  re-applying the caps, floors and zero clamp, since a lab run's samples are
+  deleted. It first checks that every row recomputes to its recorded score.
+- Sweeps record the versions of Python and of the parsers they used
+  (`environment` in `engine.json`), which the engine code hash does not
+  cover, and `benign_sweep.py` refuses an `--out` that already holds a run.
 - `scripts/sandbox/` sweeps a second benign population in Windows Sandbox:
   about 140 programs from as many vendors, many of them unsigned
   open-source tools (`benchmarks/benign-sandbox/packages.txt`), installed

@@ -336,6 +336,10 @@ gokdogan/
 
 ## Roadmap
 
+What is being worked on now, step by step, is in
+[ROADMAP.md](https://github.com/IlkerUnver00/gokdogan-triage/blob/main/ROADMAP.md).
+The list below is the history.
+
 - [x] **v0.1 — core engine** (this repo)
   - [x] PE parsing, hashes, imphash, section entropy
   - [x] packer detection (known names + heuristics)
